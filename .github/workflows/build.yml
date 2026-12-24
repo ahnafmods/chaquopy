@@ -1,9 +1,10 @@
-name: AHNAF Chaquopy APK Builder
+name: AHNAF APK Builder
 
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches:
+      - main
 
 permissions:
   contents: read
@@ -13,64 +14,31 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout Repository
+      - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Detect Project
-        id: project
-        run: |
-          SETTINGS=$(find . \( -name settings.gradle -o -name settings.gradle.kts \) -printf '%d %h\n' | sort -n | head -n 1 | cut -d' ' -f2-)
-          if [ -z "$SETTINGS" ]; then
-            echo "::error::settings.gradle not found. Upload the extracted Android project, not a ZIP."
-            exit 1
-          fi
-
-          PY=$(grep -rhE --include='*.gradle' --include='*.gradle.kts' '\bversion\b[ =(]*["'\'']3\.(8|9|1[0-9])["'\'']' "$SETTINGS" | grep -oE '3\.[0-9]+' | head -n 1 || true)
-
-          if [ -f "$SETTINGS/gradlew" ] && [ -f "$SETTINGS/gradle/wrapper/gradle-wrapper.jar" ]; then
-            GRADLE=wrapper
-          else
-            GRADLE=8.13
-          fi
-
-          echo "dir=$SETTINGS" >> "$GITHUB_OUTPUT"
-          echo "python=${PY:-3.10}" >> "$GITHUB_OUTPUT"
-          echo "gradle=$GRADLE" >> "$GITHUB_OUTPUT"
-
-      - name: Setup Java
+      - name: Setup JDK
         uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '17'
 
-      - name: Setup Python (required by Chaquopy)
+      - name: Setup Python
         uses: actions/setup-python@v7
         with:
-          python-version: ${{ steps.project.outputs.python }}
+          python-version: '3.10'
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v6
-        with:
-          gradle-version: ${{ steps.project.outputs.gradle }}
-          cache-provider: basic
 
-      - name: Build Debug APK
-        working-directory: ${{ steps.project.outputs.dir }}
-        env:
-          GRADLE_MODE: ${{ steps.project.outputs.gradle }}
+      - name: Build APK
         run: |
-          rm -f local.properties
-          if [ "$GRADLE_MODE" = "wrapper" ]; then
-            sed -i 's/\r$//' gradlew
-            chmod +x gradlew
-            ./gradlew assembleDebug --stacktrace
-          else
-            gradle assembleDebug --stacktrace
-          fi
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon --stacktrace
 
       - name: Upload APK
         uses: actions/upload-artifact@v7
         with:
           name: AHNAF-APK
-          path: path: 'app/build/outputs/apk/debug/app-debug.apk'
+          path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
